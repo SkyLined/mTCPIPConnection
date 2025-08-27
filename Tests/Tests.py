@@ -85,7 +85,7 @@ try:
   
   if m0SSL is not None:
     import tempfile;
-    sCertificateAuthorityFolderPath = os.path.join(tempfile.gettempdir(), "tmp");
+    sCertificateAuthorityFolderPath = os.path.join(tempfile.gettempdir(), "mSSL test");
     
     oCertificateAuthority = m0SSL.cCertificateAuthority(sCertificateAuthorityFolderPath, "mSSL Test");
     oConsole.fOutput("  oCertificateAuthority = ", str(oCertificateAuthority));
