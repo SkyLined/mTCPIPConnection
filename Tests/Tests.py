@@ -45,11 +45,13 @@ try:
   
   import mTCPIPConnection;
   from fTestAcceptorPort import fTestAcceptorPort;
-  fTestAcceptorPort();
   from fTestReadWait import fTestReadWait;
-  fTestReadWait();
   from fTestTransactionalWait import fTestTransactionalWait;
+  from fTestOptionalSSL import fTestOptionalSSL;
+  fTestAcceptorPort();
+  fTestReadWait();
   fTestTransactionalWait();
+  fTestOptionalSSL();
   
   try:
     import mSSL as m0SSL;

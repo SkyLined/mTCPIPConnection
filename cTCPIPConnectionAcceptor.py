@@ -1,4 +1,8 @@
 import select, socket;
+from typing import TYPE_CHECKING;
+
+if TYPE_CHECKING:
+  from mSSL import cSSLContext;
 
 try: # mDebugOutput use is Optional
   from mDebugOutput import ShowDebugOutput, fShowDebugOutput;
@@ -19,11 +23,17 @@ from mNotProvided import (
   zNotProvided,
 );
 try: # SSL support is optional.
-  import mSSL as m0SSL;
+  import mSSL;
 except ModuleNotFoundError as oException:
   if oException.args[0] != "No module named 'mSSL'":
     raise;
-  m0SSL = None; # No SSL support
+  bSSLIsSupported = False; # No SSL support
+  c0SSLContext = None;
+  c0SSLException = None;
+else:
+  bSSLIsSupported = True;
+  c0SSLContext = mSSL.cSSLContext;
+  c0SSLException = mSSL.cSSLException;
 
 
 from .cTCPIPConnection import cTCPIPConnection;
@@ -49,7 +59,7 @@ o0DefaultAdditionalPortNumberRange = range(28876, 65536);
 sbDefaultHost = bytes(socket.gethostname(), "ascii", "strict");
 
 class cTCPIPConnectionAcceptor(cWithCallbacks):
-  bSSLIsSupported = m0SSL is not None;
+  bSSLIsSupported = bSSLIsSupported;
   # There are no default port numbers but subclasses that implement a specific
   # protocol can provide them (e.g. port 80 vs 443 for HTTP/HTTPS)
   u0DefaultNonSSLPortNumber = None;
@@ -58,23 +68,24 @@ class cTCPIPConnectionAcceptor(cWithCallbacks):
   o0DefaultAdditionalPortNumberRange = o0DefaultAdditionalPortNumberRange;
   
   @ShowDebugOutput
-  def __init__(oSelf,
-    fNewConnectionHandler,
+  def __init__(
+    oSelf,
+    fNewConnectionHandler: callable,
     *,
-    sbzHost = zNotProvided,
-    uzPortNumber = zNotProvided,
-    o0SSLContext = None,
-    n0zSecureTimeoutInSeconds = zNotProvided,
-    nSendDelayPerByteInSeconds = 0,
+    sbzHost: bytes | zNotProvided = zNotProvided,
+    uzPortNumber: int | zNotProvided = zNotProvided,
+    o0SSLContext: "cSSLContext | None" = None,
+    n0zSecureTimeoutInSeconds: float | int | None | zNotProvided = zNotProvided,
+    nSendDelayPerByteInSeconds: float | int = 0,
   ):
     fAssertType("sbzHost", sbzHost, bytes, zNotProvided);
     fAssertType("uzPortNumber", uzPortNumber, int, zNotProvided);
-    if m0SSL:
-      fAssertType("o0SSLContext", o0SSLContext, m0SSL.cSSLContext, None);
+    if c0SSLContext:
+      fAssertType("o0SSLContext", o0SSLContext, c0SSLContext, None);
     else:
       assert o0SSLContext is None, \
           "Cannot load mSSL; o0SSLContext cannot be %s!" % repr(o0SSLContext);
-    fAssertType("n0zSecureTimeoutInSeconds", n0zSecureTimeoutInSeconds, int, float, zNotProvided, None);
+    fAssertType("n0zSecureTimeoutInSeconds", n0zSecureTimeoutInSeconds, int, float, None, zNotProvided);
     oSelf.__fNewConnectionHandler = fNewConnectionHandler;
     oSelf.__sbHost = sbzHost if fbIsProvided(sbzHost) else oSelf.sbDefaultHost;
     oSelf.__o0SSLContext = o0SSLContext;
@@ -91,7 +102,9 @@ class cTCPIPConnectionAcceptor(cWithCallbacks):
     
     # Resolve host
     sLowerHost = str(oSelf.__sbHost, "ascii", "strict").lower();
-    def fBindToPortNumberOnAllAddressesAndSetProperties(uPortNumber):
+    def fBindToPortNumberOnAllAddressesAndSetProperties(
+      uPortNumber: int
+    ):
       try:
         atxAddressInfo = socket.getaddrinfo(sLowerHost, uPortNumber, type = socket.SOCK_STREAM, flags = socket.AI_CANONNAME);
       except Exception as oException:
@@ -214,19 +227,19 @@ class cTCPIPConnectionAcceptor(cWithCallbacks):
     );
   
   @property
-  def sbHost(oSelf):
+  def sbHost(oSelf) -> bytes:
     return oSelf.__sbHost;
   @property
-  def uPortNumber(oSelf):
+  def uPortNumber(oSelf) -> int:
     return oSelf.__uPortNumber;
   @property
-  def o0SSLContext(oSelf):
+  def o0SSLContext(oSelf) -> "cSSLContext | None":
     return oSelf.__o0SSLContext;
   @property
-  def bSecure(oSelf):
+  def bSecure(oSelf) -> bool:
     return oSelf.__o0SSLContext is not None;
   @property
-  def asbIPAddresses(oSelf):
+  def asbIPAddresses(oSelf) -> list[bytes]:
     try:
       return [
         bytes(oPythonSocket.getsockname()[0], 'latin1')
@@ -237,11 +250,11 @@ class cTCPIPConnectionAcceptor(cWithCallbacks):
         return []; # Sockets have just been closed
       raise;
   @property
-  def bTerminated(oSelf):
+  def bTerminated(oSelf) -> bool:
     return not oSelf.__oTerminatedLock.bLocked;
   
   @ShowDebugOutput
-  def fStop(oSelf):
+  def fStop(oSelf) -> None:
     if oSelf.__bStopping:
       return fShowDebugOutput("Already stopping");
     if not oSelf.__oTerminatedLock.bLocked:
@@ -252,7 +265,7 @@ class cTCPIPConnectionAcceptor(cWithCallbacks):
       oSelf.__aoPythonSockets.pop().close();
   
   @ShowDebugOutput
-  def fTerminate(oSelf):
+  def fTerminate(oSelf) -> None:
     if not oSelf.__oTerminatedLock.bLocked:
       return fShowDebugOutput("Already terminated");
     oSelf.__bStopping = True;
@@ -261,10 +274,16 @@ class cTCPIPConnectionAcceptor(cWithCallbacks):
       oSelf.__aoPythonSockets.pop().close();
   
   @ShowDebugOutput
-  def fbWait(oSelf, nTimeoutInSeconds):
+  def fbWait(
+    oSelf,
+    nTimeoutInSeconds: float | int,
+  ) -> bool:
     return oSelf.__oTerminatedLock.fbWait(nTimeoutInSeconds);
   
-  def foCreateNewConnectionForPythonSocket(oSelf, oPythonSocket):
+  def foCreateNewConnectionForPythonSocket(
+    oSelf,
+    oPythonSocket: socket.socket,
+  ) -> cTCPIPConnection:
     return cTCPIPConnection(
       oPythonSocket,
       bCreatedLocally = False,
@@ -272,7 +291,7 @@ class cTCPIPConnectionAcceptor(cWithCallbacks):
     );
   
   @ShowDebugOutput
-  def __fMain(oSelf):
+  def __fMain(oSelf) -> None:
     fShowDebugOutput("Waiting to accept first connection...");
     while not oSelf.__bStopping:
       # This select call will wait for the socket to be closed or a new connection to be made.
@@ -311,7 +330,10 @@ class cTCPIPConnectionAcceptor(cWithCallbacks):
     oSelf.__oTerminatedLock.fRelease();
     oSelf.fFireCallbacks("terminated");
   
-  def __fHandleNewConnectedPythonSocket(oSelf, oConnectedPythonSocket):
+  def __fHandleNewConnectedPythonSocket(
+    oSelf,
+    oConnectedPythonSocket: socket.socket,
+  ) -> None:
     oNewConnection = oSelf.foCreateNewConnectionForPythonSocket(oConnectedPythonSocket);
     oSelf.fFireCallbacks("received connection from client", oConnection = oNewConnection);
     oNewConnection.fAddCallback("terminated", lambda oConnection: oSelf.fFireCallbacks(
@@ -324,7 +346,7 @@ class cTCPIPConnectionAcceptor(cWithCallbacks):
         oNewConnection.fSecure(oSelf.__o0SSLContext, n0zTimeoutInSeconds = oSelf.__n0zSecureTimeoutInSeconds);
       except Exception as oException:
         oSelf.fFireCallbacks("securing connection from client failed", oConnection = oNewConnection, oSSLContext = oSelf.__o0SSLContext, oException = oException);
-        if m0SSL and isinstance(oException, m0SSL.cSSLException):
+        if c0SSLException and isinstance(oException, c0SSLException):
           fShowDebugOutput("SSL exception while securing connection.");
         elif isinstance(oException, cTCPIPConnectionShutdownException):
           fShowDebugOutput("Shut down while securing connection.");
@@ -336,7 +358,7 @@ class cTCPIPConnectionAcceptor(cWithCallbacks):
       oSelf.fFireCallbacks("secured connection from client", oConnection = oNewConnection, oSSLContext  = oSelf.__o0SSLContext);
     oSelf.__fNewConnectionHandler(oSelf, oNewConnection);
   
-  def fasGetDetails(oSelf):
+  def fasGetDetails(oSelf) -> list[str]:
     # This is done without a property lock, so race-conditions exist and it
     # approximates the real values.
     bTerminated = oSelf.bTerminated;
@@ -349,9 +371,9 @@ class cTCPIPConnectionAcceptor(cWithCallbacks):
           "stopping" if bStopping else None,
     ] if s];
   
-  def __repr__(oSelf):
+  def __repr__(oSelf) -> str:
     sModuleName = ".".join(oSelf.__class__.__module__.split(".")[:-1]);
     return "<%s.%s#%X|%s>" % (sModuleName, oSelf.__class__.__name__, id(oSelf), "|".join(oSelf.fasGetDetails()));
   
-  def __str__(oSelf):
+  def __str__(oSelf) -> str:
     return "%s#%X{%s}" % (oSelf.__class__.__name__, id(oSelf), ", ".join(oSelf.fasGetDetails()));

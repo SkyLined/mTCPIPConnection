@@ -1,4 +1,8 @@
 import select, socket, time;
+from typing import TYPE_CHECKING;
+
+if TYPE_CHECKING:
+  from mSSL import cSSLContext;
 
 try: # mDebugOutput use is Optional
   from mDebugOutput import ShowDebugOutput, fShowDebugOutput;
@@ -42,26 +46,55 @@ from .fbExceptionMeansNetworkError import fbExceptionMeansNetworkError;
 # bug, where "too long" is defined by the following value:
 gnDeadlockTimeoutInSeconds = 1; # We're not doing anything time consuming, so this should suffice.
 
-def fsbAddressFromHostAndPort(sbHost, uPort):
-  # IPv6 Addresses have colons in them; wrap them in [] to prevent confusion with the port number.
+def fsbAddressFromHostAndPort(
+  sbHost: bytes,
+  uPort: int,
+) -> bytes:
+  """
+  Return a formatted address string from a host and port.
+  IPv6 addresses are wrapped in brackets.
+
+  Args:
+    sbHost (bytes): Host address.
+    uPort (int): Port number.
+
+  Returns:
+    bytes: Formatted address string.
+  """
   return (b"[%s]:%d" if b":" in sbHost else b"%s:%d") % (sbHost, uPort);
 
 class cTCPIPConnection(cWithCallbacks):
+  """
+  Represents a single TCP/IP connection, optionally secured with SSL.
+  Provides methods for connecting, reading, writing, shutdown, and disconnecting.
+  Supports event/callback mechanisms and robust error handling.
+  """
   bSSLIsSupported = m0SSL is not None;
   n0DefaultConnectTimeoutInSeconds = 5; # How long to try to connect before giving up?
   uDefaultReadChunkSize = 0x100 * 0x400; # How many bytes to try to read if we do not know how many are coming.
 
   @classmethod
   @ShowDebugOutput
-  def faoWaitUntilReadEventOnPythonSocket(cClass,
-    aoConnections,
+  def faoWaitUntilReadEventOnPythonSocket(
+    cClass,
+    aoConnections: list["cTCPIPConnection"],
     *,
-    n0WaitTimeoutInSeconds = None,
-  ):
-    # "readable" doesn't mean there's data to read.
+    n0WaitTimeoutInSeconds: float | int | None = None,
+  ) -> list["cTCPIPConnection"]:
+    """
+    Wait until any of the provided connections have a read event, are shutdown, or closed.
+
+    Args:
+      aoConnections (list): List of cTCPIPConnection instances.
+      n0WaitTimeoutInSeconds (float|int|None): Optional timeout in seconds.
+
+    Returns:
+      list: Connections that are shutdown, closed, or have a read event.
+    """
     fAssertType("aoConnections", aoConnections, [cTCPIPConnection]);
     fAssertType("n0WaitTimeoutInSeconds", n0WaitTimeoutInSeconds, int, float, None);
-    if len(aoConnections) == 0: return [];
+    if len(aoConnections) == 0:
+      return [];
     n0EndTime = time.time() + n0WaitTimeoutInSeconds if n0WaitTimeoutInSeconds is not None else None;
     aoShutdownOrClosedConnections = [];
     doOpenConnections_by_oPythonSocket = {};
@@ -332,13 +365,13 @@ class cTCPIPConnection(cWithCallbacks):
     
   @ShowDebugOutput
   def __init__(oSelf,
-    oPythonSocket,
+    oPythonSocket: socket.socket,
     *,
-    o0SSLContext = None,
-    sbzRemoteHost = zNotProvided,
-    sbzRemoteIPAddress = zNotProvided,
-    bCreatedLocally = False,
-    nSendDelayPerByteInSeconds = 0,
+    o0SSLContext: "cSSLContext | None" = None,
+    sbzRemoteHost: bytes | zNotProvided = zNotProvided,
+    sbzRemoteIPAddress: bytes | zNotProvided = zNotProvided,
+    bCreatedLocally: bool = False,
+    nSendDelayPerByteInSeconds: float | int = 0,
   ):
     fAssertType("sbzRemoteHost", sbzRemoteHost, bytes, zNotProvided);
     # The initial python socket is not secure. We can "wrap" the socket with SSL
@@ -399,12 +432,25 @@ class cTCPIPConnection(cWithCallbacks):
     );
   
   @ShowDebugOutput
-  def fSecure(oSelf,
-    oSSLContext,
+  def fSecure(
+    oSelf,
+    oSSLContext: m0SSL and m0SSL.cSSLContext,
     *,
-    n0zTimeoutInSeconds = zNotProvided,
-    bzCheckHost = zNotProvided,
-  ):
+    n0zTimeoutInSeconds: float | int | None | zNotProvided = zNotProvided,
+    bzCheckHost: bool | zNotProvided = zNotProvided,
+  ) -> None:
+    """
+    Secure the connection using the provided SSL context.
+
+    Args:
+      oSSLContext: SSL context to use for securing the connection.
+      n0zTimeoutInSeconds: Optional timeout for securing.
+      bzCheckHost: Optional flag to check host.
+
+    Raises:
+      NotImplementedError: If already secure.
+      mSSL.cSSLException: If securing fails.
+    """
     fAssertType("n0zTimeoutInSeconds", n0zTimeoutInSeconds, int, float, zNotProvided, None);
     assert m0SSL, \
         "Cannot load module mSSL; fSecure() cannot be used!";
@@ -441,31 +487,53 @@ class cTCPIPConnection(cWithCallbacks):
     oSelf.__o0SSLContext = oSSLContext;
   
   @property
-  def o0SSLContext(oSelf):
+  def o0SSLContext(oSelf) -> object | None:
+    """
+    Returns the SSL context if the connection is secure, else None.
+    """
     return oSelf.__o0SSLContext;
+
   @property
-  def bSecure(oSelf):
+  def bSecure(oSelf) -> bool:
+    """
+    Returns True if the connection is secured with SSL.
+    """
     return oSelf.__o0SSLContext is not None;
-  
+
   @property
-  def bCreatedLocally(oSelf):
+  def bCreatedLocally(oSelf) -> bool:
+    """
+    Returns True if the connection was created locally.
+    """
     return oSelf.__bCreatedLocally;
-  
+
   @property
-  def bStopping(oSelf):
+  def bStopping(oSelf) -> bool:
+    """
+    Returns True if the connection is stopping or not connected.
+    """
     return oSelf.__bStopping or not oSelf.__fbConnected();
-  
+
   @property
-  def bTerminated(oSelf):
+  def bTerminated(oSelf) -> bool:
+    """
+    Returns True if the connection is terminated.
+    """
     return not oSelf.__fbConnected();
-  
+
   # Check to make sure the connection is terminated before being discarded.
-  def __del__(oSelf):
+  def __del__(oSelf) -> None:
+    """
+    Destructor to ensure the connection is terminated before deletion.
+    """
     assert oSelf.bTerminated, \
         "%s was not terminated before being deleted!" % oSelf;
   
   @ShowDebugOutput
-  def fStop(oSelf):
+  def fStop(oSelf) -> None:
+    """
+    Stop the connection, shutting down and disconnecting if necessary.
+    """
     if oSelf.__bStopping:
       fShowDebugOutput(oSelf, "Already stopping");
     else:
@@ -483,24 +551,40 @@ class cTCPIPConnection(cWithCallbacks):
         oSelf.__fDisconnect();
   
   @ShowDebugOutput
-  def fTerminate(oSelf):
+  def fTerminate(oSelf) -> None:
+    """
+    Terminate the connection and disconnect if still connected.
+    """
     oSelf.__bStopping = True;
     if oSelf.__fbConnected():
       oSelf.__fDisconnect();
   
   @ShowDebugOutput
-  def fbWait(oSelf,
-    nTimeoutInSeconds,
-  ):
+  def fbWait(oSelf, nTimeoutInSeconds: float | int | None) -> bool:
+    """
+    Wait for the connection to terminate or timeout.
+
+    Args:
+      nTimeoutInSeconds (float|int|None): Timeout in seconds.
+
+    Returns:
+      bool: True if terminated before timeout, False otherwise.
+    """
     fAssertType("nTimeoutInSeconds", nTimeoutInSeconds, int, float, None);
     return oSelf.__oTerminatedLock.fbWait(nTimeoutInSeconds);
   
   @property
-  def bIsShutdownForReading(oSelf):
+  def bIsShutdownForReading(oSelf) -> bool:
+    """
+    Returns True if the connection is shutdown for reading.
+    """
     return oSelf.__bIsShutdownForReading;
-  
+
   @property
-  def bIsShutdownForWriting(oSelf):
+  def bIsShutdownForWriting(oSelf) -> bool:
+    """
+    Returns True if the connection is shutdown for writing.
+    """
     return oSelf.__bIsShutdownForWriting;
   
   def __fHandleShutdownForReading(oSelf):
@@ -522,13 +606,26 @@ class cTCPIPConnection(cWithCallbacks):
       fShowDebugOutput(oSelf, "Connection shutdown for writing.");
   
   @property
-  def bConnected(oSelf):
+  def bConnected(oSelf) -> bool:
+    """
+    Returns True if the connection is currently connected.
+    """
     return oSelf.__fbConnected();
-  def __fbConnected(oSelf):
+
+  def __fbConnected(oSelf) -> bool:
+    """
+    Internal: Returns True if the underlying socket is connected.
+    """
     return oSelf.__oPythonSocket.fileno() != -1;
   
   @ShowDebugOutput
-  def fbHasReadEventOnPythonSocket(oSelf):
+  def fbHasReadEventOnPythonSocket(oSelf) -> bool:
+    """
+    Check if the socket has a read event available.
+
+    Returns:
+      bool: True if a read event is detected, False otherwise.
+    """
     if not oSelf.__fbConnected():
       fShowDebugOutput(oSelf, "Disconnected.");
       return True;
@@ -544,15 +641,28 @@ class cTCPIPConnection(cWithCallbacks):
     return False;
   
   @ShowDebugOutput
-  def fWaitUntilReadEventOnPythonSocket(oSelf):
+  def fWaitUntilReadEventOnPythonSocket(oSelf) -> None:
+    """
+    Block until the socket has a read event.
+    """
     oSelf.__oPythonSocket.setblocking(True);
     select.select([oSelf.__oPythonSocket], [], []);
 
   @ShowDebugOutput
-  def fbWaitUntilReadEventOnPythonSocket(oSelf,
+  def fbWaitUntilReadEventOnPythonSocket(
+    oSelf,
     *,
-    nWaitTimeoutInSeconds,
-  ):
+    nWaitTimeoutInSeconds: float | int,
+  ) -> bool:
+    """
+    Wait until the socket has a read event or timeout occurs.
+
+    Args:
+      nWaitTimeoutInSeconds (float|int): Timeout in seconds.
+
+    Returns:
+      bool: True if a read event is detected, False otherwise.
+    """
     fAssertType("nWaitTimeoutInSeconds", nWaitTimeoutInSeconds, int, float);
     oSelf.__oPythonSocket.settimeout(nWaitTimeoutInSeconds);
     bHasReadEvent = len(select.select([oSelf.__oPythonSocket], [], [], nWaitTimeoutInSeconds)[0]) > 0;
@@ -562,18 +672,30 @@ class cTCPIPConnection(cWithCallbacks):
     fShowDebugOutput(oSelf, "No read event detected.");
     return False;
 
-  def fThrowExceptionIfShutdownOrDisconnected(oSelf):
+  def fThrowExceptionIfShutdownOrDisconnected(oSelf) -> None:
+    """
+    Raise an exception if the connection is shutdown or disconnected.
+    """
     oSelf.__fThrowExceptionIfApplicable(
       bThrowExceptionIfShutdownForReading = True,
       bThrowExceptionIfShutdownForWriting = True,
     );
   
-  def __fThrowExceptionIfApplicable(oSelf,
+  def __fThrowExceptionIfApplicable(
+    oSelf,
     *,
-    bThrowExceptionIfShutdownForReading = False,
-    bThrowExceptionIfShutdownForWriting = False,
-    bMustThrowException = False,
-  ):
+    bThrowExceptionIfShutdownForReading: bool = False,
+    bThrowExceptionIfShutdownForWriting: bool = False,
+    bMustThrowException: bool = False,
+  ) -> None:
+    """
+    Internal: Raise exceptions if the connection is shutdown or disconnected, depending on flags.
+
+    Args:
+      bThrowExceptionIfShutdownForReading (bool): Raise if shutdown for reading.
+      bThrowExceptionIfShutdownForWriting (bool): Raise if shutdown for writing.
+      bMustThrowException (bool): Assert if no exception is raised.
+    """
     if oSelf.__oPythonSocket.fileno() == -1:
       oSelf.__fHandleDisconnect();
     if not oSelf.__oTerminatedLock.bLocked:
@@ -915,13 +1037,26 @@ class cTCPIPConnection(cWithCallbacks):
     fShowDebugOutput(oSelf, "Firing terminated callbacks...");
     oSelf.fFireCallbacks("terminated");
   
-  def fsGetEndPointsAndDirection(oSelf):
+  def fsGetEndPointsAndDirection(oSelf) -> str:
+    """
+    Get a string describing the local and remote endpoints and direction.
+
+    Returns:
+      str: Endpoints and direction.
+    """
     return "%s %s %s" % (
       str(oSelf.sbLocalAddress, "ascii", "strict"),
       oSelf.__bCreatedLocally and "=>" or "<=",
       str(oSelf.sbRemoteAddress, "ascii", "strict"),
     );
-  def fasGetDetails(oSelf):
+
+  def fasGetDetails(oSelf) -> list[str]:
+    """
+    Get a list of connection details, including state and direction.
+
+    Returns:
+      list[str]: List of details.
+    """
     # This is done without a property lock, so race-conditions exist and it
     # approximates the real values.
     bTerminated = not oSelf.__oTerminatedLock.bLocked;
@@ -940,11 +1075,17 @@ class cTCPIPConnection(cWithCallbacks):
       "stopping" if bStopping else None,
     ] if s];
   
-  def __repr__(oSelf):
+  def __repr__(oSelf) -> str:
+    """
+    Return a string representation of the connection object.
+    """
     sModuleName = ".".join(oSelf.__class__.__module__.split(".")[:-1]);
     return "<%s.%s#%X|%s>" % (sModuleName, oSelf.__class__.__name__, id(oSelf), "|".join(oSelf.fasGetDetails()));
   
-  def __str__(oSelf):
+  def __str__(oSelf) -> str:
+    """
+    Return a human-readable string for the connection object.
+    """
     return "%s#%X{%s}" % (oSelf.__class__.__name__, id(oSelf), ", ".join(oSelf.fasGetDetails()));#
 
 from .mExceptions import (

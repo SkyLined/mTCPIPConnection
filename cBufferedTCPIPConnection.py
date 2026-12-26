@@ -25,20 +25,29 @@ from .mExceptions import (
 gnAreBytesAvailableForReadingForSecureConnectionsPollIntervalInSeconds = 0.1; 
 
 class cBufferedTCPIPConnection(cTCPIPConnection):
-  # Note that only reads buffered: writes are not!
-  # If the connection is passively shutdown or disconnected (i.e. without
-  # calling a shutdown or disconnect method, e.g. by the remote or because of
-  # network issues) bytes can still be read from the buffer until it is empty.
-  # If the connection is actively shutdown or disconnected, the read buffer
-  # is discarded and no further reads will be possible.
+  """
+  Extends cTCPIPConnection to add buffered reading.
+  Only reads are buffered; writes are not.
+  If the connection is passively shutdown or disconnected (e.g. by the remote
+  or network issues), bytes can still be read from the buffer until it is empty.
+  If the connection is actively shutdown or disconnected, the read buffer is
+  discarded and no further reads will be possible.
+  """
   
   @classmethod
   @ShowDebugOutput
-  def faoWaitUntilBytesAreAvailableForReadingOrShutdown(cClass,
-    aoConnections,
+  def faoWaitUntilBytesAreAvailableForReadingOrShutdown(
+    cClass: type,
+    aoConnections: list["cBufferedTCPIPConnection"],
     *,
-    n0WaitTimeoutInSeconds = None,
-  ):
+    n0WaitTimeoutInSeconds: float | int | None = None,
+  ) -> list["cBufferedTCPIPConnection"]:
+    """
+    Wait until at least one byte is available for reading on one of the
+    connections or one of the connection is shutdown for reading, or the
+    timeout occurs. Returns the list of connections that have bytes available
+    for reading and/or are shutdown for reading.
+    """
     fAssertType("aoConnections", aoConnections, [cBufferedTCPIPConnection]);
     fAssertType("n0WaitTimeoutInSeconds", n0WaitTimeoutInSeconds, int, float, None);
     # select.select does not work well on secure sockets, so we use the non-secure sockets
@@ -66,15 +75,24 @@ class cBufferedTCPIPConnection(cTCPIPConnection):
     return aoConnectionsWithBytesAvailableForReadingOrShutdown;
   
   def __init__(oSelf, *txArguments, **dxArguments):
+    """
+    Initialize the buffered TCP/IP connection.
+    Creates an empty read buffer and initializes the base connection.
+    """
     oSelf.__sbReadBuffer = b"";
     super(cBufferedTCPIPConnection, oSelf).__init__(*txArguments, **dxArguments);
   
-  def fSecure(oSelf,
-    oSSLContext,
+  def fSecure(
+    oSelf,
+    oSSLContext: "cSSLContext",
     *,
-    n0zTimeoutInSeconds = zNotProvided,
-    bzCheckHost = zNotProvided,
-  ):
+    n0zTimeoutInSeconds: float | int | None = zNotProvided,
+    bzCheckHost: bool | None = zNotProvided,
+  ) -> None:
+    """
+    Secure the connection using the provided SSL context.
+    Raises an assertion if the read buffer is not empty.
+    """
     fAssertType("n0zTimeoutInSeconds", n0zTimeoutInSeconds, int, float, zNotProvided, None);
     assert len(oSelf.__sbReadBuffer) == 0, \
         "This connection cannot be secured because it has data in its read buffer: %s!" % repr(oSelf.__sbReadBuffer);
@@ -85,20 +103,34 @@ class cBufferedTCPIPConnection(cTCPIPConnection):
     );
   
   @property
-  def bIsShutdownForReading(oSelf):
+  def bIsShutdownForReading(oSelf) -> bool:
+    """
+    Returns True if the connection is shutdown for reading and the buffer is
+    empty. Otherwise, returns False until all buffered bytes are read.
+    """
     # We'll report that the socket allows reading until all bytes have been read from the
     # socket. After that, we'll let the base class decide.
     return not oSelf.fbBytesAreAvailableForReading() and super(cBufferedTCPIPConnection, oSelf).bIsShutdownForReading;
   
   @property
-  def bConnected(oSelf):
+  def bConnected(oSelf) -> bool:
+    """
+    Returns True if the connection is still considered connected or if there
+    are buffered bytes.
+    """
     # We'll report that the socket is connected until all bytes have been read from the
     # socket. After that, we'll let the base class decide.
     return oSelf.fbBytesAreAvailableForReading() or super(cBufferedTCPIPConnection, oSelf).bConnected;
 
   @ShowDebugOutput
-  def fbBytesAreAvailableForReading(oSelf):
-    # if we have buffered bytes, they are available for reading.
+  def fbBytesAreAvailableForReading(oSelf) -> bool:
+    """
+    Check if there are bytes available for reading in the buffer or from the
+    connection.
+
+    Returns:
+      bool: True if bytes are available, False otherwise.
+    """
     if len(oSelf.__sbReadBuffer) > 0:
       fShowDebugOutput(oSelf, "%d buffered bytes are available for reading" % len(oSelf.__sbReadBuffer));
       return True;
@@ -121,7 +153,11 @@ class cBufferedTCPIPConnection(cTCPIPConnection):
     return False;
   
   @ShowDebugOutput
-  def fWaitUntilBytesAreAvailableForReading(oSelf):
+  def fWaitUntilBytesAreAvailableForReading(oSelf) -> None:
+    """
+    Block until at least one byte is available for reading in the buffer or the
+    connection is shutdown.
+    """
     while 1:
       if len(oSelf.__sbReadBuffer) > 0: return;
       try:
@@ -132,10 +168,15 @@ class cBufferedTCPIPConnection(cTCPIPConnection):
         break;
 
   @ShowDebugOutput
-  def fbWaitUntilBytesAreAvailableForReading(oSelf,
+  def fbWaitUntilBytesAreAvailableForReading(
+    oSelf,
     *,
-    n0TimeoutInSeconds = None,
-  ):
+    n0TimeoutInSeconds: float | int | None = None,
+  ) -> bool:
+    """
+    Wait until at least one byte is available for reading or timeout occurs.
+    Returns True if bytes are available, False otherwise.
+    """
     while 1:
       if len(oSelf.__sbReadBuffer) > 0:
         return True;
@@ -146,11 +187,29 @@ class cBufferedTCPIPConnection(cTCPIPConnection):
       return len(oSelf.__sbReadBuffer) > 0;
 
   @ShowDebugOutput
-  def fsbReadAvailableBytes(oSelf,
+  def fsbReadAvailableBytes(
+    oSelf,
     *,
-    u0MaxNumberOfBytes = None,
-    n0TimeoutInSeconds = None,
-  ):
+    u0MaxNumberOfBytes: int | None = None,
+    n0TimeoutInSeconds: float | int | None = None,
+  ) -> bytes:
+    """
+    Read all bytes from the buffer and which are currently available on the
+    connection, or until the maximum number of bytes is reach, if provided.
+    This function does not wait for more bytes if none or currently available
+    on the connection.
+
+    Args:
+      u0MaxNumberOfBytes (int|None): Maximum number of bytes to read, or all if None.
+      n0TimeoutInSeconds (float|int|None): Optional timeout.
+
+    Returns:
+      bytes: Bytes read from the buffer or connection.
+
+    Raises:
+      cTCPIPConnectionDisconnectedException
+      cTCPIPConnectionShutdownException
+    """
     fAssertType("u0MaxNumberOfBytes", u0MaxNumberOfBytes, int, None);
     fAssertType("n0TimeoutInSeconds", n0TimeoutInSeconds, int, float, None);
     if u0MaxNumberOfBytes is not None and len(oSelf.__sbReadBuffer) > 0:
@@ -181,11 +240,23 @@ class cBufferedTCPIPConnection(cTCPIPConnection):
     return sbBytes;
   
   @ShowDebugOutput
-  def fsbReadBytesUntilShutdown(oSelf,
+  def fsbReadBytesUntilShutdown(
+    oSelf,
     *,
-    u0MaxNumberOfBytes = None,
-    n0TimeoutInSeconds = None,
-  ):
+    u0MaxNumberOfBytes: int | None = None,
+    n0TimeoutInSeconds: float | int | None = None,
+  ) -> bytes:
+    """
+    Read all bytes from the buffer and the connection until shutdown or the
+    maximum number of bytes is reached.
+
+    Args:
+      u0MaxNumberOfBytes (int|None): Maximum number of bytes to read, or all if None.
+      n0TimeoutInSeconds (float|int|None): Optional timeout.
+
+    Returns:
+      bytes: Bytes read up to shutdown or the specified limit.
+    """
     sbBytes = oSelf.__sbReadBuffer;
     oSelf.__sbReadBuffer = b"";
     return sbBytes + super(cBufferedTCPIPConnection, oSelf).fsbReadBytesUntilShutdown(
@@ -193,20 +264,28 @@ class cBufferedTCPIPConnection(cTCPIPConnection):
       n0TimeoutInSeconds = n0TimeoutInSeconds,
     );
   
-  def __fReadBytesIntoBuffer(oSelf,
+  def __fReadBytesIntoBuffer(
+    oSelf,
     *,
-    uMinNumberOfBytes,
-    n0EndTime,
-    n0TimeoutInSeconds,
-  ):
-    # Read data until at least the requested number of bytes is in the buffer.
-    # Can throw a timeout, shutdown or disconnected exception.
-    # Returns when the requested number of bytes is in the buffer.
+    uMinNumberOfBytes: int,
+    n0EndTime: float | None,
+    n0TimeoutInSeconds: float | int | None,
+  ) -> None:
+    """
+    Read data until at least the requested number of bytes is in the buffer.
+    If a timeout is provided and it occurs before the requested number of
+    bytes is read, a cTCPIPDataTimeoutException is raised.
+    If the connection is shutdown or disconnected, a
+    cTCPIPConnectionShutdownException or cTCPIPConnectionDisconnectedException
+    is raised.
+    """
     while len(oSelf.__sbReadBuffer) < uMinNumberOfBytes:
       if n0TimeoutInSeconds:
         nRemainingWaitTimeInSeconds = max(0, n0EndTime - time.time());
         if (
-          not oSelf.fbWaitUntilBytesAreAvailableForReading(n0TimeoutInSeconds = nRemainingWaitTimeInSeconds)
+          not oSelf.fbWaitUntilBytesAreAvailableForReading(
+            n0TimeoutInSeconds = nRemainingWaitTimeInSeconds
+          )
           and not oSelf.bIsShutdownForReading
         ):
           raise cTCPIPDataTimeoutException(
@@ -225,7 +304,12 @@ class cBufferedTCPIPConnection(cTCPIPConnection):
         (uMinNumberOfBytes, len(oSelf.__sbReadBuffer)));
   
   @ShowDebugOutput
-  def fsbReadBytes(oSelf, uNumberOfBytes, *, n0TimeoutInSeconds = None):
+  def fsbReadBytes(
+    oSelf,
+    uNumberOfBytes: int,
+    *,
+    n0TimeoutInSeconds: float | int | None = None,
+  ) -> bytes:
     fAssertType("uNumberOfBytes", uNumberOfBytes, int);
     fAssertType("n0TimeoutInSeconds", n0TimeoutInSeconds, int, float, None);
     # Read data until at least the requested number of bytes is in the buffer.
@@ -242,15 +326,33 @@ class cBufferedTCPIPConnection(cTCPIPConnection):
     return sbBytes;
   
   @ShowDebugOutput
-  def fsb0ReadUntilMarker(oSelf, sbMarker, *, u0MaxNumberOfBytes = None, n0TimeoutInSeconds = None):
+  def fsb0ReadUntilMarker(
+    oSelf,
+    sbMarker: bytes,
+    *,
+    u0MaxNumberOfBytes: int | None = None,
+    n0TimeoutInSeconds: float | int | None = None,
+  ) -> bytes | None:
+    """
+    Read data into the buffer until the marker is found or the max number of
+    bytes is reached.
+
+    Args:
+      sbMarker (bytes): Marker to search for.
+      u0MaxNumberOfBytes (int|None): Maximum number of bytes to search.
+      n0TimeoutInSeconds (float|int|None): Optional timeout.
+
+    Returns:
+      bytes|None: Bytes up to and including the marker, or None if not found.
+
+    Raises:
+      cTCPIPConnectionDisconnectedException
+      cTCPIPConnectionShutdownException
+      cTCPIPDataTimeoutException
+    """
     fAssertType("sbMarker", sbMarker, bytes);
     fAssertType("u0MaxNumberOfBytes", u0MaxNumberOfBytes, int, None);
     fAssertType("n0TimeoutInSeconds", n0TimeoutInSeconds, int, float, None);
-    # Read data into the buffer until the marker is found in the buffer or the
-    # Returns the bytes up to and including the marker, which are removed from
-    # the buffer.
-    # If the marker cannot be found within the max number of bytes, return None
-    # Can throw a timeout, shutdown or disconnected exception.
     n0EndTime = time.time() + n0TimeoutInSeconds if n0TimeoutInSeconds else None;
     uMarkerSize = len(sbMarker);
     assert u0MaxNumberOfBytes is None or u0MaxNumberOfBytes >= uMarkerSize, \
@@ -280,22 +382,35 @@ class cBufferedTCPIPConnection(cTCPIPConnection):
       if u0MaxNumberOfBytes is not None and uNextFindEndIndex > u0MaxNumberOfBytes:
         return None;
   
-  def fShutdownForReading(oSelf):
+  def fShutdownForReading(oSelf) -> None:
+    """
+    Shutdown the connection for reading and discard any buffered data.
+    """
     super(cBufferedTCPIPConnection, oSelf).fShutdownForReading();
     oSelf.__sbReadBuffer = b""; # Whatever is buffered is discarded
   
-  def fShutdown(oSelf):
+  def fShutdown(oSelf) -> None:
+    """
+    Shutdown the connection for both reading and writing and discard any
+    buffered data.
+    """
     super(cBufferedTCPIPConnection, oSelf).fShutdown();
     oSelf.__sbReadBuffer = b""; # Whatever is buffered is discarded
   
-  def fDisconnect(oSelf):
+  def fDisconnect(oSelf) -> None:
+    """
+    Disconnect the connection and discard any buffered data.
+    """
     super(cBufferedTCPIPConnection, oSelf).fDisconnect();
     oSelf.__sbReadBuffer = b""; # Whatever is buffered is discarded
   
-  def fasGetDetails(oSelf):
+  def fasGetDetails(oSelf) -> list[str]:
+    """
+    Get a list of details about the connection, including the number of
+    buffered bytes if any.
+    """
     asDetails = super(cBufferedTCPIPConnection, oSelf).fasGetDetails();
     uBufferedBytes = len(oSelf.__sbReadBuffer) if oSelf.__sbReadBuffer else 0;
     if uBufferedBytes > 0:
       asDetails.append("%d bytes buffered" % uBufferedBytes);
     return asDetails;
-
