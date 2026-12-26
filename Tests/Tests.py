@@ -44,6 +44,8 @@ try:
   import os, sys;
   
   import mTCPIPConnection;
+  from fTestAcceptorPort import fTestAcceptorPort;
+  fTestAcceptorPort();
   
   try:
     import mSSL as m0SSL;

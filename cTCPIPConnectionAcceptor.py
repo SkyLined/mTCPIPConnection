@@ -120,9 +120,11 @@ class cTCPIPConnectionAcceptor(cWithCallbacks):
           aoPythonSockets.append(oPythonSocket);
           oPythonSocket.settimeout(None);
           if iFamily == socket.AF_INET:
-            (sIPAddress, uPortNumber) = txAddress; # IPv4
+            (sIPAddress, _) = txAddress; # IPv4
+            txAddress = (sIPAddress, uPortNumber);
           elif iFamily == socket.AF_INET6:
-            (sIPAddress, uPortNumber, uFlowInfo, uScopeId) = txAddress; # IPv6
+            (sIPAddress, _, uFlowInfo, uScopeId) = txAddress; # IPv6
+            txAddress = (sIPAddress, uPortNumber, uFlowInfo, uScopeId);
           else:
             continue; # Not a protocol we support.
           sbIPAddress = bytes(sIPAddress, "ascii", "strict");
@@ -150,6 +152,8 @@ class cTCPIPConnectionAcceptor(cWithCallbacks):
                 uzPortNumber = uPortNumber,
               );
             raise;
+          if uPortNumber == 0:
+            uPortNumber = oPythonSocket.getsockname()[1];
       except:
         # In case of an exception, make sure we close all sockets we opened.
         for oPythonSocket in aoPythonSockets:
