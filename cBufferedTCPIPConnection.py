@@ -45,7 +45,7 @@ class cBufferedTCPIPConnection(cTCPIPConnection):
     # as proxies; there may be SSL traffic without data being send from the remote end, so
     # we may flag a connection as having data to be read when it has none.
     n0EndTime = time.time() + n0WaitTimeoutInSeconds if n0WaitTimeoutInSeconds is not None else None;
-    n0WaitTimeoutInSeconds = n0EndTime - time.time() if n0EndTime is not None else None;
+    n0WaitTimeoutInSeconds = max(0, n0EndTime - time.time()) if n0EndTime is not None else None;
     aoConnectionsWithBytesAvailableForReadingOrShutdown = [
       oConnection
       for oConnection in aoConnections

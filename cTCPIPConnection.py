@@ -79,11 +79,13 @@ class cTCPIPConnection(cWithCallbacks):
       # If we have closed connections, we will not wait.
       0 if len(aoShutdownOrClosedConnections) > 0 else
       # If there is a time out, we will indefinitely.
-      n0EndTime - time.time() if n0EndTime is not None else
+      max(0, n0EndTime - time.time()) if n0EndTime is not None else
       # Wait indefinitely.
       None
     );
     aoPythonSockets = list(doOpenConnections_by_oPythonSocket.keys());
+    if not aoPythonSockets:
+      return aoShutdownOrClosedConnections;
     aoPythonSocketsWithReadEvent = select.select(aoPythonSockets, [], [], n0WaitTimeoutInSeconds)[0];
     aoConnectionsWithReadEvent = [
       doOpenConnections_by_oPythonSocket[oPythonSocket]
