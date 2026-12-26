@@ -52,7 +52,12 @@ def fTestConnectionAndAcceptor(cConnection, cConnectionAcceptor, o0ClientSSLCont
   
   # Function code starts here
   oConsole.fOutput("Creating Acceptor...");
-  oAcceptor = cConnectionAcceptor(__fHandleServerSideConnection, gsbHostname, guPortNumber, o0SSLContext = o0ServerSSLContext);
+  oAcceptor = cConnectionAcceptor(
+    __fHandleServerSideConnection,
+    sbzHost = gsbHostname,
+    uzPortNumber = guPortNumber,
+    o0SSLContext = o0ServerSSLContext,
+  );
   oConsole.fOutput("  Acceptor(%s): Listening on %s:%d." % (oAcceptor, gsbHostname, guPortNumber));
   
   oConsole.fOutput("Creating Connection...");
