@@ -48,6 +48,8 @@ try:
   fTestAcceptorPort();
   from fTestReadWait import fTestReadWait;
   fTestReadWait();
+  from fTestTransactionalWait import fTestTransactionalWait;
+  fTestTransactionalWait();
   
   try:
     import mSSL as m0SSL;

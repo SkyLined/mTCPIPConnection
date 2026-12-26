@@ -393,7 +393,7 @@ class cTransactionalBufferedTCPIPConnection(cBufferedTCPIPConnection):
     oSelf.__fStartWaitingUntilSomeState(sWaitingUntilState);
     try:
       bBytesAreAvailableForReading = oSelf.fbWaitUntilBytesAreAvailableForReading(
-        nWaitTimeoutInSeconds = n0WaitTimeoutInSeconds,
+        n0TimeoutInSeconds = n0WaitTimeoutInSeconds,
       )
     except:
       oSelf.__fEndWaitingUntilSomeState(

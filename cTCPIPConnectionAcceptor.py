@@ -60,6 +60,7 @@ class cTCPIPConnectionAcceptor(cWithCallbacks):
   @ShowDebugOutput
   def __init__(oSelf,
     fNewConnectionHandler,
+    *,
     sbzHost = zNotProvided,
     uzPortNumber = zNotProvided,
     o0SSLContext = None,

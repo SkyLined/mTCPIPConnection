@@ -159,7 +159,7 @@ def fRunATestOnTCPIPConnectionClass(oConsole, cConnectionClass, o0ClientSSLConte
           if bBuffered:
             oConsole.fOutput("│ ", sName, " test client: waiting %f seconds until bytes are available for reading..." % (gnWaitForDataTimeoutInSeconds,));
             bBytesAreAvailableForReading = oConnection.fbWaitUntilBytesAreAvailableForReading(
-              nWaitTimeoutInSeconds = gnWaitForDataTimeoutInSeconds,
+              n0TimeoutInSeconds = gnWaitForDataTimeoutInSeconds,
             );
             assert bBytesAreAvailableForReading, \
                 "No bytes available for reading after %f seconds" % gnWaitForDataTimeoutInSeconds;

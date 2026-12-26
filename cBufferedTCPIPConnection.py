@@ -134,14 +134,14 @@ class cBufferedTCPIPConnection(cTCPIPConnection):
   @ShowDebugOutput
   def fbWaitUntilBytesAreAvailableForReading(oSelf,
     *,
-    nWaitTimeoutInSeconds = None,
+    n0TimeoutInSeconds = None,
   ):
     while 1:
       if len(oSelf.__sbReadBuffer) > 0:
         return True;
       oSelf.__sbReadBuffer += super(cBufferedTCPIPConnection, oSelf).fsbReadAvailableBytes(
         u0MaxNumberOfBytes = 1, # We only need one to make sure
-        n0TimeoutInSeconds = nWaitTimeoutInSeconds,
+        n0TimeoutInSeconds = n0TimeoutInSeconds,
       );
       return len(oSelf.__sbReadBuffer) > 0;
 
@@ -206,7 +206,7 @@ class cBufferedTCPIPConnection(cTCPIPConnection):
       if n0TimeoutInSeconds:
         nRemainingWaitTimeInSeconds = max(0, n0EndTime - time.time());
         if (
-          not oSelf.fbWaitUntilBytesAreAvailableForReading(nWaitTimeoutInSeconds = nRemainingWaitTimeInSeconds)
+          not oSelf.fbWaitUntilBytesAreAvailableForReading(n0TimeoutInSeconds = nRemainingWaitTimeInSeconds)
           and not oSelf.bIsShutdownForReading
         ):
           raise cTCPIPDataTimeoutException(
@@ -225,7 +225,7 @@ class cBufferedTCPIPConnection(cTCPIPConnection):
         (uMinNumberOfBytes, len(oSelf.__sbReadBuffer)));
   
   @ShowDebugOutput
-  def fsbReadBytes(oSelf, uNumberOfBytes, n0TimeoutInSeconds = None):
+  def fsbReadBytes(oSelf, uNumberOfBytes, *, n0TimeoutInSeconds = None):
     fAssertType("uNumberOfBytes", uNumberOfBytes, int);
     fAssertType("n0TimeoutInSeconds", n0TimeoutInSeconds, int, float, None);
     # Read data until at least the requested number of bytes is in the buffer.
@@ -242,7 +242,7 @@ class cBufferedTCPIPConnection(cTCPIPConnection):
     return sbBytes;
   
   @ShowDebugOutput
-  def fsb0ReadUntilMarker(oSelf, sbMarker, u0MaxNumberOfBytes = None, n0TimeoutInSeconds = None):
+  def fsb0ReadUntilMarker(oSelf, sbMarker, *, u0MaxNumberOfBytes = None, n0TimeoutInSeconds = None):
     fAssertType("sbMarker", sbMarker, bytes);
     fAssertType("u0MaxNumberOfBytes", u0MaxNumberOfBytes, int, None);
     fAssertType("n0TimeoutInSeconds", n0TimeoutInSeconds, int, float, None);
