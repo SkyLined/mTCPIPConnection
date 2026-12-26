@@ -609,14 +609,27 @@ class cTCPIPConnection(cWithCallbacks):
       oSelf.__fHandleDisconnect();
       return b"";
     fShowDebugOutput(oSelf, "Reading up to %d bytes..." % uMaxNumberOfBytes);
+    sbBytesRead = b"";
     try:
       if n0TimeoutInSeconds:
         oSelf.__oPythonSocket.settimeout(n0TimeoutInSeconds);
       else:
         oSelf.__oPythonSocket.settimeout(0);
-      bReadEventDetectedBefore = len(select.select([oSelf.__oPythonSocket],[],[],0)[0]) > 0;
+      try:
+        bReadEventDetectedBefore = len(select.select([oSelf.__oPythonSocket],[],[],0)[0]) > 0;
+      except ValueError:
+        if oSelf.__oPythonSocket.fileno() != -1:
+          raise;
+        oSelf.__fHandleDisconnect();
+        return b"";
       sbBytesRead = oSelf.__oPythonSocket.recv(uMaxNumberOfBytes);
-      bReadEventDetectedAfter = len(select.select([oSelf.__oPythonSocket],[],[],0)[0]) > 0;
+      try:
+        bReadEventDetectedAfter = len(select.select([oSelf.__oPythonSocket],[],[],0)[0]) > 0;
+      except ValueError:
+        if oSelf.__oPythonSocket.fileno() != -1:
+          raise;
+        oSelf.__fHandleDisconnect();
+        bReadEventDetectedAfter = False;
     except Exception as oException:
       fShowDebugOutput(oSelf, "Exception during `recv()`: %s(%s)" % (oException.__class__.__name__, oException));
       if fbExceptionMeansSocketHasNoDataAvailable(oException):
@@ -629,7 +642,9 @@ class cTCPIPConnection(cWithCallbacks):
         oSelf.__fHandleDisconnect();
       else:
         raise;
-      return b"";
+      if not sbBytesRead:
+        return b"";
+      bReadEventDetectedAfter = False;
     fShowDebugOutput(oSelf, "Read event detected before." if bReadEventDetectedBefore else "No read event detected before.");
     fShowDebugOutput(oSelf, "Read %d bytes." % len(sbBytesRead));
     fShowDebugOutput(oSelf, "Read event detected after." if bReadEventDetectedAfter else "No read event detected after.");

@@ -51,10 +51,69 @@ def fTestZeroTimeoutReadWait():
     ) == [];
     assert time.monotonic() - nStartTime < 1;
 
+def fTestReadDuringDisconnect():
+  for (uCloseOnSelect, bSendData, bRaiseReset) in (
+    (1, True, False), (2, True, False), (2, False, False), (2, True, True),
+  ):
+    with ftoLocalConnection(cTCPIPConnection) as (oClient, oConnection):
+      oSocket = oConnection._cTCPIPConnection__oPythonSocket;
+      if bSendData:
+        oClient.sendall(b"data");
+      else:
+        oClient.shutdown(socket.SHUT_WR);
+      assert select.select([oSocket], [], [], 5)[0];
+      asbReadEvents = [];
+      oConnection.fAddCallback("read bytes", lambda oSender, *, sbBytes: asbReadEvents.append(sbBytes));
+      fOriginalSelect = select.select;
+      auSelectCalls = [0];
+      def fSelect(*txArguments):
+        auSelectCalls[0] += 1;
+        if auSelectCalls[0] == uCloseOnSelect:
+          oSocket.close();
+          if bRaiseReset:
+            raise ConnectionResetError("connection reset");
+        return fOriginalSelect(*txArguments);
+
+      with patch.object(select, "select", side_effect = fSelect):
+        if uCloseOnSelect == 2 and bSendData:
+          assert oConnection.fsbReadAvailableBytes(u0MaxNumberOfBytes = 4) == b"data";
+          assert asbReadEvents == [b"data"];
+        else:
+          try:
+            oConnection.fsbReadAvailableBytes(u0MaxNumberOfBytes = 4);
+          except cTCPIPConnectionDisconnectedException:
+            pass;
+          else:
+            raise AssertionError("Expected a disconnected exception");
+          assert not asbReadEvents;
+      assert auSelectCalls[0] == uCloseOnSelect;
+      assert oConnection.bTerminated and oConnection.fbWait(1);
+
+  for uErrorOnSelect in (1, 2):
+    with ftoLocalConnection(cTCPIPConnection) as (oClient, oConnection):
+      oClient.sendall(b"x");
+      assert select.select([oConnection._cTCPIPConnection__oPythonSocket], [], [], 5)[0];
+      fOriginalSelect = select.select;
+      auSelectCalls = [0];
+      def fSelect(*txArguments):
+        auSelectCalls[0] += 1;
+        if auSelectCalls[0] == uErrorOnSelect:
+          raise ValueError("unrelated error");
+        return fOriginalSelect(*txArguments);
+
+      with patch.object(select, "select", side_effect = fSelect):
+        try:
+          oConnection.fsbReadAvailableBytes(u0MaxNumberOfBytes = 1);
+        except ValueError as oException:
+          assert str(oException) == "unrelated error";
+        else:
+          raise AssertionError("Expected unrelated ValueError to propagate");
+
 def fTestReadWait():
   fTestAlreadyBufferedReadWait();
   fTestShutdownReadWait();
   fTestZeroTimeoutReadWait();
+  fTestReadDuringDisconnect();
 
 if __name__ == "__main__":
   fTestReadWait();
