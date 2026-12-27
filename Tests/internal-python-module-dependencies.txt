@@ -1,6 +1,8 @@
+annotationlib
 ast
 base64
 binascii
+codeop
 contextlib
 ctypes
 dis
@@ -8,15 +10,17 @@ gc
 heapq
 importlib
 inspect
+io
 linecache
 locale
 math
 msvcrt
 opcode
+pathlib
 platform
+posixpath
 queue
 select
-selectors
 signal
 socket
 ssl
@@ -27,4 +31,4 @@ threading
 token
 tokenize
 traceback
-weakref
+typing
