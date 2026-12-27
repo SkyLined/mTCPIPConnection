@@ -7,12 +7,25 @@ def fWriteData(oConnection, sbData):
   oConsole.fOutput("%s: writing %d bytes data: %s." % (oConnection, len(sbData), repr(sbData)));
   oConnection.fWriteBytes(sbData);
 
-def fWaitForAndReadData(oConnection):
-  if hasattr(oConnection, "fWaitUntilBytesAreAvailableForReading"):
-    oConsole.fOutput("%s: Waiting until bytes are available for reading..." % oConnection);
-    oConnection.fWaitUntilBytesAreAvailableForReading();
-  oConsole.fOutput("%s: Reading data..." % oConnection);
-  sbReceivedData = oConnection.fsbReadAvailableBytes();
+def fWaitForAndReadData(oConnection, sbExpectedData):
+  sbReceivedData = b"";
+  while len(sbReceivedData) < len(sbExpectedData):
+    uNumberOfBytesToRead = len(sbExpectedData) - len(sbReceivedData);
+    if hasattr(oConnection, "fWaitUntilBytesAreAvailableForReading"):
+      oConsole.fOutput("%s: Waiting until bytes are available for reading..." % oConnection);
+      oConnection.fWaitUntilBytesAreAvailableForReading();
+      oConsole.fOutput("%s: Reading data..." % oConnection);
+      sb0ReceivedData = oConnection.fsbReadAvailableBytes();
+    else:
+      oConsole.fOutput("%s: Waiting up to 5 seconds for data..." % oConnection);
+      sb0ReceivedData = oConnection.fsbReadAvailableBytes(
+        u0MaxNumberOfBytes = uNumberOfBytesToRead,
+        n0TimeoutInSeconds = 5,
+      );
+    assert sb0ReceivedData, "No data received from %s" % oConnection;
+    sbReceivedData += sb0ReceivedData;
+  assert sbReceivedData == sbExpectedData, \
+      "Expected %s from %s, got %s" % (repr(sbExpectedData), oConnection, repr(sbReceivedData));
   oConsole.fOutput("%s:   Read %d bytes data: %s." % (oConnection, len(sbReceivedData), repr(sbReceivedData)));
 
 def fDisconnectAndWait(oConnection):
@@ -39,7 +52,7 @@ def fTestConnectionAndAcceptor(cConnection, cConnectionAcceptor, o0ClientSSLCont
     oConsole.fOutput("Server side: New connection %s." % oConnection);
     
     fStartTransactionIfPossible(oConnection);
-    fWaitForAndReadData(oConnection);
+    fWaitForAndReadData(oConnection, b"Hello, server!");
     fWriteData(oConnection, b"Hello, client!");
     fEndTransactionIfPossible(oConnection);
     
@@ -66,7 +79,7 @@ def fTestConnectionAndAcceptor(cConnection, cConnectionAcceptor, o0ClientSSLCont
   
   fStartTransactionIfPossible(oConnection);
   fWriteData(oConnection, b"Hello, server!");
-  fWaitForAndReadData(oConnection);  
+  fWaitForAndReadData(oConnection, b"Hello, client!");
   fEndTransactionIfPossible(oConnection);
   
   fDisconnectAndWait(oConnection)
